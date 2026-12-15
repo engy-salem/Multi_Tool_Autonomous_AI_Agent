@@ -1,4 +1,3 @@
-
 import ast
 import math
 import operator
@@ -7,14 +6,14 @@ from pathlib import Path
 from ddgs import DDGS
 
 
-# Project workspace: files the agent is allowed to read
+# Project workspace: files the agent is allowed to read.
 WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 # 1. Web Search Tool
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 def web_search(query: str, max_results: int = 5) -> str:
     """Search the web and return titles, URLs, and snippets."""
     try:
@@ -24,7 +23,6 @@ def web_search(query: str, max_results: int = 5) -> str:
             return "No search results were found."
 
         formatted_results = []
-
         for i, result in enumerate(results, start=1):
             formatted_results.append(
                 f"Result {i}\n"
@@ -39,9 +37,9 @@ def web_search(query: str, max_results: int = 5) -> str:
         return f"Web search failed: {type(e).__name__}: {e}"
 
 
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 # 2. Safe Calculator Tool
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 _ALLOWED_OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -57,6 +55,9 @@ _ALLOWED_OPERATORS = {
 
 def _safe_eval(node):
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        # Reject literals such as 1e309, which Python parses as infinity.
+        if isinstance(node.value, float) and not math.isfinite(node.value):
+            raise ValueError("Result is outside the allowed range.")
         return node.value
 
     if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_OPERATORS:
@@ -69,9 +70,7 @@ def _safe_eval(node):
         result = _ALLOWED_OPERATORS[type(node.op)](left, right)
 
     elif isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_OPERATORS:
-        result = _ALLOWED_OPERATORS[type(node.op)](
-            _safe_eval(node.operand)
-        )
+        result = _ALLOWED_OPERATORS[type(node.op)](_safe_eval(node.operand))
 
     else:
         raise ValueError("Unsupported mathematical expression.")
@@ -94,9 +93,9 @@ def calculate(expression: str) -> str:
         return f"Calculation failed: {e}"
 
 
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 # 3. Local File Reader Tool
-# --------------------------------------------------
+# ---------------------------------------------------------------------------
 def read_local_file(filename: str) -> str:
     """Read a TXT, Markdown, or CSV file from the workspace only."""
     allowed_extensions = {".txt", ".md", ".csv"}
@@ -114,7 +113,6 @@ def read_local_file(filename: str) -> str:
             return "Error: File not found."
 
         max_bytes = 100_000
-
         with requested_path.open("rb") as file:
             content = file.read(max_bytes + 1)
 
@@ -123,12 +121,11 @@ def read_local_file(filename: str) -> str:
 
         return content.decode("utf-8-sig")
 
-    except ValueError:
-        return "Error: Access outside the workspace is not allowed."
-
     except UnicodeDecodeError:
         return "Error: File must contain valid UTF-8 text."
 
+    except ValueError:
+        return "Error: Access outside the workspace is not allowed."
+
     except OSError as e:
         return f"File reading failed: {e}"
-
